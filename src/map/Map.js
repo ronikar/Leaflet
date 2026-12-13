@@ -140,7 +140,7 @@ export var Map = Evented.extend({
 
 		if (options.rotate) {
 			this._rotate = true;
-			this._bearing = 0.1 * DEG_TO_RAD;// TODO: Check why sometimes some GeometryLayers aren't shown on the map when bearing is equal to 0
+			this._bearing = 0;
 		}
 
 		this._initContainer(id);
@@ -859,7 +859,7 @@ export var Map = Evented.extend({
 	// @method getCircumscribedBounds(): LatLngBounds
 	// Returns the geographical circumscribed bounds in the current map view
 	getCircumscribedBounds: function () {
-		if (!this._rotate || !this._bearing) {
+		if (!this._rotate) {
 			return this.getBounds();
 		}
 
@@ -1065,7 +1065,12 @@ export var Map = Evented.extend({
 	// Given a pixel coordinate relative to the map container, returns the corresponding
 	// pixel coordinate relative to the [origin pixel](#map-getpixelorigin).
 	containerPointToLayerPoint: function (point) { // (Point)
-		if (this._rotate && this._bearing) {
+		// Gate the rotated maths on `_rotate`, never on `_bearing`. The rotate
+		// pane keeps a translation (`_rotatePanePos`) even at bearing 0, once
+		// `setBearing` has pivoted about a viewport centre that has since moved.
+		// At bearing 0 `rotateFrom` is a no-op, so these branches reduce to the
+		// stock maths plus that translation, which the stock branch would drop.
+		if (this._rotate) {
 			return toPoint(point)
 				.subtract(this._getMapPanePos())
 				.rotateFrom(-this._bearing, this._getRotatePanePos())
@@ -1079,7 +1084,8 @@ export var Map = Evented.extend({
 	// Given a pixel coordinate relative to the [origin pixel](#map-getpixelorigin),
 	// returns the corresponding pixel coordinate relative to the map container.
 	layerPointToContainerPoint: function (point) { // (Point)
-		if (this._rotate && this._bearing) {
+		// Gated on `_rotate` alone, see `containerPointToLayerPoint`.
+		if (this._rotate) {
 			return toPoint(point)
 				.add(this._getRotatePanePos())
 				.rotateFrom(this._bearing, this._getRotatePanePos())
@@ -1159,7 +1165,7 @@ export var Map = Evented.extend({
 
 		rotatePanePos = rotatePanePos.rotateFrom(-this._bearing, this._pivot);
 
-		this._bearing = (theta || 0.1) * DEG_TO_RAD; // TODO: mod 360. Check why sometimes some GeometryLayers aren't shown on the map when bearing is equal to 0
+		this._bearing = (+theta || 0) * DEG_TO_RAD; // TODO: mod 360
 		this._rotatePanePos = rotatePanePos.rotateFrom(this._bearing, this._pivot);
 
 		DomUtil.setPositionAndRotation(this._rotatePane, this._rotatePanePos, this._bearing, this._rotatePanePos);
@@ -1234,10 +1240,10 @@ export var Map = Evented.extend({
 		if (this._rotate) {
 			this._rotatePane = this.createPane('rotatePane', this._mapPane);
 
-			var halfSize = this.getSize().divideBy(2);
-			this._pivot = this._getMapPanePos().clone().multiplyBy(-1).add(halfSize);
-
-			DomUtil.setPositionAndRotation(this._rotatePane, new Point(0, 0), this._bearing, this._pivot);
+			// Untranslated, as `_getRotatePanePos` assumes until `setBearing` runs.
+			// Pivoting here as well would break that, so any initial bearing must
+			// go through `setBearing`. See https://github.com/ronikar/Leaflet/issues/5
+			DomUtil.setPositionAndRotation(this._rotatePane, new Point(0, 0), this._bearing, new Point(0, 0));
 		}
 
 		// @pane tilePane: HTMLElement = 200
@@ -1606,7 +1612,8 @@ export var Map = Evented.extend({
 	_getNewPixelOrigin: function (center, zoom) {
 		var viewHalf = this.getSize()._divideBy(2);
 
-		if (this._rotate && this._bearing) {
+		// Gated on `_rotate` alone, see `containerPointToLayerPoint`.
+		if (this._rotate) {
 			return this.project(center, zoom)
 				.rotate(this._bearing)
 				._subtract(viewHalf)
