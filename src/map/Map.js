@@ -1170,6 +1170,14 @@ export var Map = Evented.extend({
 
 		DomUtil.setPositionAndRotation(this._rotatePane, this._rotatePanePos, this._bearing, this._rotatePanePos);
 
+		// `getCenter` trusts `_lastCenter` whenever the map pane is back at (0, 0),
+		// which only holds while every pan since `_move` was made at one bearing:
+		// pans made at different bearings do not cancel out. Turning while the
+		// pane is at (0, 0) pivots about the cached centre, which stays exact.
+		if (this._moved()) {
+			this._lastCenter = null;
+		}
+
 		this.fire('rotate').fire('move').fire('moveend');
 	},
 
