@@ -848,6 +848,7 @@ export var Map = Evented.extend({
 
 	// @method getBounds(): LatLngBounds
 	// Returns the geographical bounds visible in the current map view
+	// (on a rotated map, see the note on `getPixelBounds()`)
 	getBounds: function () {
 		var bounds = this.getPixelBounds(),
 		    sw = this.unproject(bounds.getBottomLeft()),
@@ -933,6 +934,9 @@ export var Map = Evented.extend({
 	// @method getPixelBounds(): Bounds
 	// Returns the bounds of the current map view in projected pixel
 	// coordinates (sometimes useful in layer and overlay implementations).
+	// On a map rotated to a non-zero bearing these are axis-aligned bounds of
+	// the container's size, centred on the view but not matching its rotated
+	// outline: see `getCircumscribedBounds()` for bounds that contain the view.
 	getPixelBounds: function (center, zoom) {
 		var topLeftPoint = this._getTopLeftPoint(center, zoom);
 		return new Bounds(topLeftPoint, topLeftPoint.add(this.getSize()));
@@ -1614,6 +1618,15 @@ export var Map = Evented.extend({
 		var pixelOrigin = center && zoom !== undefined ?
 			this._getNewPixelOrigin(center, zoom) :
 			this.getPixelOrigin();
+
+		if (this._rotate) {
+			// The map pane's offset alone no longer locates the view: the rotate pane
+			// is translated as well (even at bearing 0, see `containerPointToLayerPoint`)
+			// and turned. So centre a container-sized box on the layer point drawn in
+			// the middle of the viewport, which `pixelOrigin` maps to `center` when
+			// given. At bearing 0 that box is the viewport itself.
+			return pixelOrigin.add(this._getCenterLayerPoint())._subtract(this.getSize()._divideBy(2));
+		}
 		return pixelOrigin.subtract(this._getMapPanePos());
 	},
 
