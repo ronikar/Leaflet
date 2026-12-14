@@ -1,11 +1,5 @@
-// A bearing of exactly 0 used to be special-cased: the rotation-aware
-// conversions fell back to stock Leaflet maths, which ignores the rotate pane's
-// own translation. `setBearing` pivots about the viewport centre, so after
-// rotating, panning and returning north that translation is non-zero, and
-// everything placed or hit-tested through those conversions was off by it.
-// That is why vectors went missing at bearing 0, and why the bearing used to
-// be nudged to 0.1deg instead. These specs compare the maths against what the
-// DOM actually draws, so a self-consistent but misplaced result still fails.
+// After rotate, pan and back to north, the rotate pane is still offset at
+// bearing 0. These specs check the maths against what the DOM draws.
 describe("Map.Rotate at bearing 0", function () {
 	var container,
 	    map;
@@ -15,16 +9,13 @@ describe("Map.Rotate at bearing 0", function () {
 	    CENTER = [51.505, -0.09],
 	    ZOOM = 13;
 
-	// What layout rounding may cost; the bug this guards against put points
-	// 130-283px off and left the renderers short of the viewport.
+	// Layout rounding.
 	var TOLERANCE = 0.5;
 
-	// Markers snap to whole layer pixels, which latLngToLayerPoint need not do:
-	// half a pixel per axis, plus layout rounding.
+	// Markers snap to whole pixels: half a pixel per axis, plus layout rounding.
 	var SNAP = 1;
 
-	// Both leave the rotate pane translated well beyond the renderers' 10%
-	// padding (80px x 60px here): by (200, 200) and by about (-12.6, 129.5).
+	// Both leave the rotate pane offset well past the renderers' padding.
 	var scenarios = [
 		{name: "90deg, then a 200px pan", bearing: 90, pan: [200, 0]},
 		{name: "45deg, then a (150, 80) pan", bearing: 45, pan: [150, 80]}
@@ -53,8 +44,7 @@ describe("Map.Rotate at bearing 0", function () {
 			box.top + box.height / 2 - origin.top);
 	}
 
-	// A borderless icon centred on its latlng. Not aligned vertically, so that
-	// under rotation it turns about its centre rather than its corner.
+	// A borderless icon centred on its latlng; unaligned, so it turns about its centre.
 	function addProbe(latlng) {
 		return L.marker(latlng, {
 			icon: L.divIcon({className: '', iconSize: [10, 10]}),
@@ -67,7 +57,7 @@ describe("Map.Rotate at bearing 0", function () {
 			var icon = addProbe(latlngs[i])._icon,
 			    drawn = renderedCentre(icon);
 
-			// Exactly where the marker was put, then up to the marker's own snap.
+			// Drawn exactly at the icon's position, and within SNAP of its latlng.
 			expect(drawn.distanceTo(map.layerPointToContainerPoint(L.DomUtil.getPosition(icon))))
 				.to.be.lessThan(TOLERANCE);
 			expect(drawn.distanceTo(map.latLngToContainerPoint(latlngs[i])))
@@ -90,8 +80,7 @@ describe("Map.Rotate at bearing 0", function () {
 		return L.polygon([[51.3, -0.5], [51.3, 0.3], [51.7, 0.3], [51.7, -0.5]], {renderer: renderer}).addTo(map);
 	}
 
-	// Alpha of the canvas pixel drawn at `point` (container coordinates), or
-	// -1 if the canvas is not under that point at all.
+	// Alpha of the canvas pixel at container `point`, or -1 outside the canvas.
 	function canvasAlphaAt(canvas, point) {
 		var box = canvas.getBoundingClientRect(),
 		    origin = container.getBoundingClientRect(),
@@ -163,7 +152,7 @@ describe("Map.Rotate at bearing 0", function () {
 	scenarios.forEach(function (scenario) {
 		describe("after " + scenario.name + " and back to north", function () {
 
-			// Not a bearing-0 check: shows the measurement itself is sound.
+			// Sanity check of the measuring helpers.
 			it.skipIfNo3d("draws markers where latLngToContainerPoint puts them while still rotated", function () {
 				map.setBearing(scenario.bearing);
 				map.panBy(scenario.pan, {animate: false});
@@ -201,9 +190,8 @@ describe("Map.Rotate at bearing 0", function () {
 
 				expect(spy.calledOnce).to.be.ok();
 
-				// The pointer lands on a whole pixel and the marker on a whole projected
-				// pixel, so compare offsets: at bearing 0 the screen and the projection
-				// differ only by a translation.
+				// Compare offsets: at bearing 0 the screen and the projection differ
+				// only by a translation.
 				var e = spy.firstCall.args[0];
 				expect(map.project(e.latlng).subtract(map.project(latlng).round()))
 					.to.be.near(e.containerPoint.subtract(drawn), TOLERANCE);
@@ -225,8 +213,7 @@ describe("Map.Rotate at bearing 0", function () {
 
 				var probe = addProbe(probeLatLngs[2]);
 
-				// Within half a pixel of the marker's snap and half of the new pixel
-				// origin's, which is snapped too.
+				// Allows for the marker's snap and the new pixel origin's.
 				expect(renderedCentre(probe._icon)).to.be.near([WIDTH / 2, HEIGHT / 2], SNAP);
 			});
 
@@ -243,9 +230,8 @@ describe("Map.Rotate at bearing 0", function () {
 				expect(document.elementFromPoint(origin.left + 20, origin.top + HEIGHT / 2)).to.be(polygon._path);
 			});
 
-			// Asserts a frame later, once the redraw that adding the polygon
-			// requested has run: removing the map before it would leave it to throw
-			// in whichever spec runs next.
+			// Checked a frame later, after the redraw: removing the map before it
+			// would make the next spec throw.
 			it.skipIfNo3d("keeps the Canvas renderer over the whole viewport", function (done) {
 				var renderer = L.canvas();
 				addViewportWidePolygon(renderer);

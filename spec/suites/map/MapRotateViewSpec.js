@@ -1,5 +1,4 @@
-// What the map reports about its own view once it has been rotated, checked
-// against what the DOM actually draws.
+// What a rotated map reports about its view, checked against the DOM.
 describe("Map.Rotate view state", function () {
 	var container,
 	    map;
@@ -22,8 +21,7 @@ describe("Map.Rotate view state", function () {
 			box.top + box.height / 2 - origin.top);
 	}
 
-	// A borderless icon centred on its latlng. Not aligned vertically, so that
-	// under rotation it turns about its centre rather than its corner.
+	// A borderless icon centred on its latlng; unaligned, so it turns about its centre.
 	function addProbe(latlng) {
 		return L.marker(latlng, {
 			icon: L.divIcon({className: '', iconSize: [10, 10]}),
@@ -43,10 +41,8 @@ describe("Map.Rotate view state", function () {
 	});
 
 	describe("#getCenter", function () {
-		// Pans the map pane back to (0, 0), where getCenter() may answer from the
-		// centre it cached on the last setView. The two pans were made at
-		// different bearings, so they do not cancel: the view ends up 200-283px
-		// away from that centre.
+		// Two pans at different bearings: the map pane is back at (0, 0), where
+		// getCenter() can use its cache, but the view has moved.
 		function panAtTwoBearings(bearing) {
 			map.setBearing(90);
 			map.panBy([200, 0], {animate: false});
@@ -80,10 +76,8 @@ describe("Map.Rotate view state", function () {
 			expect(renderedCentre(probe._icon)).to.be.near([WIDTH / 2, HEIGHT / 2], SNAP);
 		});
 
-		// A turn about the middle of the viewport does not move the centre, so it
-		// must not cost getCenter() its exact value either. Recomputed from the
-		// snapped pixel origin instead, the centre is off by up to half a pixel,
-		// which later zooms magnify: thousands of pixels by zoom 16.
+		// A turn alone doesn't move the centre, so getCenter() must stay exact:
+		// zooming in would magnify any sub-pixel error.
 		it.skipIfNo3d("keeps the exact centre through setBearing() when not panned", function () {
 			var center = L.latLng(10.123456, 20.654321);
 			map.setView(center, 3);
@@ -146,8 +140,7 @@ describe("Map.Rotate view state", function () {
 		var OTHER_CENTER = L.latLng(51.52, -0.12),
 		    OTHER_ZOOM = ZOOM + 1;
 
-		// Both leave the rotate pane translated, by (200, 200) and by about
-		// (-12.6, 129.5), which the map pane's offset alone does not account for.
+		// Both leave the rotate pane offset at bearing 0.
 		var scenarios = [
 			{name: "90deg, then a 200px pan", bearing: 90, pan: [200, 0]},
 			{name: "45deg, then a (150, 80) pan", bearing: 45, pan: [150, 80]}
@@ -159,9 +152,8 @@ describe("Map.Rotate view state", function () {
 			map.setBearing(0);
 		}
 
-		// Drags `marker` by the mouse from where it is drawn to `to` (container
-		// coordinates), holding it there for a few frames so autopan gets to run,
-		// then calls `check` with the map pane's offsets before and after.
+		// Drags `marker` to container point `to` and holds it so autopan runs,
+		// then calls `check` with the map pane offsets before and after.
 		function dragMarker(marker, to, check, done) {
 			var origin = container.getBoundingClientRect(),
 			    from = renderedCentre(marker._icon).add([origin.left, origin.top]).round(),
@@ -173,9 +165,7 @@ describe("Map.Rotate view state", function () {
 					try {
 						check(before, map._getMapPanePos());
 
-						// Or a drag that never started would pass the checks of no panning.
-						// The icon is no help there: under rotation, dragging turns it
-						// upright, which moves its drawn centre off its latlng.
+						// Also checks the drag happened, or "no pan" would pass trivially.
 						expect(map.latLngToContainerPoint(marker.getLatLng())).to.be.near(to, SNAP);
 						done();
 					} catch (e) {
@@ -232,16 +222,14 @@ describe("Map.Rotate view state", function () {
 					map.panBy([170, -90], {animate: false});
 				});
 
-				// An axis-aligned box cannot be the rotated view, but it can share its
-				// centre. (Its size is the container's by construction.)
+				// A box can't match the rotated view, but it can share its centre.
 				it.skipIfNo3d("centres getPixelBounds() on the middle of the viewport", function () {
 					var bounds = map.getPixelBounds();
 
 					expect(renderedCentre(addProbe(map.unproject(bounds.getCenter()))._icon)).to.be.near([WIDTH / 2, HEIGHT / 2], SNAP);
 				});
 
-				// The box is predicted from the current, snapped pixel origin, which
-				// setView snaps afresh: allow another pixel for that.
+				// One more pixel: setView snaps the new pixel origin.
 				it.skipIfNo3d("predicts the centre of a later setView(center, zoom) with getPixelBounds(center, zoom)", function () {
 					var bounds = map.getPixelBounds(OTHER_CENTER, OTHER_ZOOM);
 					map.setView(OTHER_CENTER, OTHER_ZOOM, {animate: false});
@@ -251,8 +239,7 @@ describe("Map.Rotate view state", function () {
 			});
 		});
 
-		// Marker dragging autopans once the marker leaves getPixelBounds(), less
-		// the autoPanPadding (50px).
+		// Dragging autopans within 50px of the getPixelBounds() edge.
 		describe("when autopanning a dragged marker", function () {
 			it.skipIfNo3d("does not pan while the marker stays clear of the padding, back at north", function (done) {
 				rotatePanAndReturnNorth(scenarios[0]);

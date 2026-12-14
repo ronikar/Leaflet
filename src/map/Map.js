@@ -848,7 +848,7 @@ export var Map = Evented.extend({
 
 	// @method getBounds(): LatLngBounds
 	// Returns the geographical bounds visible in the current map view
-	// (on a rotated map, see the note on `getPixelBounds()`)
+	// (on a rotated map, see `getPixelBounds()`)
 	getBounds: function () {
 		var bounds = this.getPixelBounds(),
 		    sw = this.unproject(bounds.getBottomLeft()),
@@ -934,9 +934,8 @@ export var Map = Evented.extend({
 	// @method getPixelBounds(): Bounds
 	// Returns the bounds of the current map view in projected pixel
 	// coordinates (sometimes useful in layer and overlay implementations).
-	// On a map rotated to a non-zero bearing these are axis-aligned bounds of
-	// the container's size, centred on the view but not matching its rotated
-	// outline: see `getCircumscribedBounds()` for bounds that contain the view.
+	// On a rotated map: a box the size of the map, centred on the view.
+	// For bounds that contain the whole view, use `getCircumscribedBounds()`.
 	getPixelBounds: function (center, zoom) {
 		var topLeftPoint = this._getTopLeftPoint(center, zoom);
 		return new Bounds(topLeftPoint, topLeftPoint.add(this.getSize()));
@@ -1069,11 +1068,8 @@ export var Map = Evented.extend({
 	// Given a pixel coordinate relative to the map container, returns the corresponding
 	// pixel coordinate relative to the [origin pixel](#map-getpixelorigin).
 	containerPointToLayerPoint: function (point) { // (Point)
-		// Gate the rotated maths on `_rotate`, never on `_bearing`. The rotate
-		// pane keeps a translation (`_rotatePanePos`) even at bearing 0, once
-		// `setBearing` has pivoted about a viewport centre that has since moved.
-		// At bearing 0 `rotateFrom` is a no-op, so these branches reduce to the
-		// stock maths plus that translation, which the stock branch would drop.
+		// Check `_rotate`, not `_bearing`: even at bearing 0 the rotate pane
+		// can be offset by `_rotatePanePos`.
 		if (this._rotate) {
 			return toPoint(point)
 				.subtract(this._getMapPanePos())
@@ -1174,10 +1170,8 @@ export var Map = Evented.extend({
 
 		DomUtil.setPositionAndRotation(this._rotatePane, this._rotatePanePos, this._bearing, this._rotatePanePos);
 
-		// `getCenter` trusts `_lastCenter` whenever the map pane is back at (0, 0),
-		// which only holds while every pan since `_move` was made at one bearing:
-		// pans made at different bearings do not cancel out. Turning while the
-		// pane is at (0, 0) pivots about the cached centre, which stays exact.
+		// `getCenter()` reuses its cache when the map pane is at (0, 0), but pans
+		// at two bearings can end there with the view moved: drop it if offset.
 		if (this._moved()) {
 			this._lastCenter = null;
 		}
@@ -1252,9 +1246,7 @@ export var Map = Evented.extend({
 		if (this._rotate) {
 			this._rotatePane = this.createPane('rotatePane', this._mapPane);
 
-			// Untranslated, as `_getRotatePanePos` assumes until `setBearing` runs.
-			// Pivoting here as well would break that, so any initial bearing must
-			// go through `setBearing`. See https://github.com/ronikar/Leaflet/issues/5
+			// No offset, as `_getRotatePanePos` assumes.
 			DomUtil.setPositionAndRotation(this._rotatePane, new Point(0, 0), this._bearing, new Point(0, 0));
 		}
 
@@ -1620,11 +1612,8 @@ export var Map = Evented.extend({
 			this.getPixelOrigin();
 
 		if (this._rotate) {
-			// The map pane's offset alone no longer locates the view: the rotate pane
-			// is translated as well (even at bearing 0, see `containerPointToLayerPoint`)
-			// and turned. So centre a container-sized box on the layer point drawn in
-			// the middle of the viewport, which `pixelOrigin` maps to `center` when
-			// given. At bearing 0 that box is the viewport itself.
+			// Centre a map-sized box on the middle of the view. The map pane's
+			// offset alone misses the rotate pane's offset and rotation.
 			return pixelOrigin.add(this._getCenterLayerPoint())._subtract(this.getSize()._divideBy(2));
 		}
 		return pixelOrigin.subtract(this._getMapPanePos());
