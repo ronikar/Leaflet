@@ -1159,14 +1159,18 @@ export var Map = Evented.extend({
 	setBearing: function (theta) {
 		if (!Browser.any3d || !this._rotate) { return; }
 
-		var rotatePanePos = this._getRotatePanePos();
+		// Turn the exact offset, not the one rounded at bearing 0, so the rounding
+		// neither adds up nor moves the centre that `getCenter()` keeps.
+		var rotatePanePos = this._exactRotatePanePos || this._getRotatePanePos();
 		var halfSize = this.getSize().divideBy(2);
 		this._pivot = this._getMapPanePos().clone().multiplyBy(-1).add(halfSize);
 
 		rotatePanePos = rotatePanePos.rotateFrom(-this._bearing, this._pivot);
 
 		this._bearing = (+theta || 0) * DEG_TO_RAD; // TODO: mod 360
-		this._rotatePanePos = rotatePanePos.rotateFrom(this._bearing, this._pivot);
+		this._exactRotatePanePos = rotatePanePos.rotateFrom(this._bearing, this._pivot);
+		// Whole pixels at bearing 0, or tiles show seams.
+		this._rotatePanePos = this._bearing ? this._exactRotatePanePos : this._exactRotatePanePos.round();
 
 		DomUtil.setPositionAndRotation(this._rotatePane, this._rotatePanePos, this._bearing, this._rotatePanePos);
 
