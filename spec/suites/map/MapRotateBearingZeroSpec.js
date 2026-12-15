@@ -166,6 +166,20 @@ describe("Map.Rotate at bearing 0", function () {
 				expectDrawnWhereComputed(probeLatLngs);
 			});
 
+			// A fractional offset shows seams between tiles.
+			it.skipIfNo3d("leaves the rotate pane on whole pixels, where _getRotatePanePos says", function () {
+				rotatePanAndReturnNorth(scenario);
+
+				var matrix = new (window.DOMMatrix || window.WebKitCSSMatrix)(
+					    window.getComputedStyle(map.getPane('rotatePane')).transform),
+				    pos = map._getRotatePanePos();
+
+				expect(pos.x).to.be(Math.round(pos.x));
+				expect(pos.y).to.be(Math.round(pos.y));
+				expect(matrix.e).to.be(pos.x);
+				expect(matrix.f).to.be(pos.y);
+			});
+
 			it.skipIfNo3d("draws getCenter() in the middle of the viewport", function () {
 				rotatePanAndReturnNorth(scenario);
 
@@ -249,6 +263,38 @@ describe("Map.Rotate at bearing 0", function () {
 					}
 				});
 			});
+		});
+	});
+
+	describe("rounding of the rotate pane at bearing 0", function () {
+		it.skipIfNo3d("does not add up over cycles that pan back to the start", function () {
+			var start = map.latLngToContainerPoint(CENTER),
+			    pans = [[37, 11], [-53, 29], [71, -47], [-55, 7]];
+
+			for (var i = 0; i < 5 * pans.length; i++) {
+				map.setBearing(45);
+				map.panBy(pans[i % pans.length], {animate: false});
+				map.setBearing(0);
+			}
+
+			expect(map.latLngToContainerPoint(CENTER)).to.be.near(start, 0.01);
+		});
+
+		it.skipIfNo3d("keeps the centre from setView() through turns and a zoom", function () {
+			var center = L.latLng(10.123456, 20.654321);
+
+			// Leaves a rounding offset at bearing 0.
+			rotatePanAndReturnNorth(scenarios[1]);
+			map.setView(center, 3, {animate: false});
+
+			map.setBearing(45);
+			expect(map.getCenter()).to.eql(center);
+
+			map.setZoom(16, {animate: false});
+			expect(map.latLngToContainerPoint(center)).to.be.near([WIDTH / 2, HEIGHT / 2], 2);
+
+			map.setBearing(0);
+			expect(map.getCenter()).to.eql(center);
 		});
 	});
 });
