@@ -1,5 +1,5 @@
 /* @preserve
- * Leaflet 1.9.4+rotate-package.8874f4b, a JS library for interactive maps. https://leafletjs.com
+ * Leaflet 1.9.4+rotate-package.3a50ca8, a JS library for interactive maps. https://leafletjs.com
  * (c) 2010-2026 Vladimir Agafonkin, (c) 2010-2011 CloudMade
  */
 
@@ -3322,7 +3322,7 @@
 
   		if (options.rotate) {
   			this._rotate = true;
-  			this._bearing = 0.1 * DEG_TO_RAD;// TODO: Check why sometimes some GeometryLayers aren't shown on the map when bearing is equal to 0
+  			this._bearing = 0;
   		}
 
   		this._initContainer(id);
@@ -4030,6 +4030,7 @@
 
   	// @method getBounds(): LatLngBounds
   	// Returns the geographical bounds visible in the current map view
+  	// (on a rotated map, see `getPixelBounds()`)
   	getBounds: function () {
   		var bounds = this.getPixelBounds(),
   		    sw = this.unproject(bounds.getBottomLeft()),
@@ -4041,7 +4042,7 @@
   	// @method getCircumscribedBounds(): LatLngBounds
   	// Returns the geographical circumscribed bounds in the current map view
   	getCircumscribedBounds: function () {
-  		if (!this._rotate || !this._bearing) {
+  		if (!this._rotate) {
   			return this.getBounds();
   		}
 
@@ -4115,6 +4116,8 @@
   	// @method getPixelBounds(): Bounds
   	// Returns the bounds of the current map view in projected pixel
   	// coordinates (sometimes useful in layer and overlay implementations).
+  	// On a rotated map: a box the size of the map, centred on the view.
+  	// For bounds that contain the whole view, use `getCircumscribedBounds()`.
   	getPixelBounds: function (center, zoom) {
   		var topLeftPoint = this._getTopLeftPoint(center, zoom);
   		return new Bounds(topLeftPoint, topLeftPoint.add(this.getSize()));
@@ -4247,7 +4250,9 @@
   	// Given a pixel coordinate relative to the map container, returns the corresponding
   	// pixel coordinate relative to the [origin pixel](#map-getpixelorigin).
   	containerPointToLayerPoint: function (point) { // (Point)
-  		if (this._rotate && this._bearing) {
+  		// Check `_rotate`, not `_bearing`: even at bearing 0 the rotate pane
+  		// can be offset by `_rotatePanePos`.
+  		if (this._rotate) {
   			return toPoint(point)
   				.subtract(this._getMapPanePos())
   				.rotateFrom(-this._bearing, this._getRotatePanePos())
@@ -4261,7 +4266,8 @@
   	// Given a pixel coordinate relative to the [origin pixel](#map-getpixelorigin),
   	// returns the corresponding pixel coordinate relative to the map container.
   	layerPointToContainerPoint: function (point) { // (Point)
-  		if (this._rotate && this._bearing) {
+  		// Gated on `_rotate` alone, see `containerPointToLayerPoint`.
+  		if (this._rotate) {
   			return toPoint(point)
   				.add(this._getRotatePanePos())
   				.rotateFrom(this._bearing, this._getRotatePanePos())
@@ -4335,16 +4341,26 @@
   	setBearing: function (theta) {
   		if (!Browser.any3d || !this._rotate) { return; }
 
-  		var rotatePanePos = this._getRotatePanePos();
+  		// Turn the exact offset, not the one rounded at bearing 0, so the rounding
+  		// neither adds up nor moves the centre that `getCenter()` keeps.
+  		var rotatePanePos = this._exactRotatePanePos || this._getRotatePanePos();
   		var halfSize = this.getSize().divideBy(2);
   		this._pivot = this._getMapPanePos().clone().multiplyBy(-1).add(halfSize);
 
   		rotatePanePos = rotatePanePos.rotateFrom(-this._bearing, this._pivot);
 
-  		this._bearing = (theta || 0.1) * DEG_TO_RAD; // TODO: mod 360. Check why sometimes some GeometryLayers aren't shown on the map when bearing is equal to 0
-  		this._rotatePanePos = rotatePanePos.rotateFrom(this._bearing, this._pivot);
+  		this._bearing = (+theta || 0) * DEG_TO_RAD; // TODO: mod 360
+  		this._exactRotatePanePos = rotatePanePos.rotateFrom(this._bearing, this._pivot);
+  		// Whole pixels at bearing 0, or tiles show seams.
+  		this._rotatePanePos = this._bearing ? this._exactRotatePanePos : this._exactRotatePanePos.round();
 
   		setPositionAndRotation(this._rotatePane, this._rotatePanePos, this._bearing, this._rotatePanePos);
+
+  		// `getCenter()` reuses its cache when the map pane is at (0, 0), but pans
+  		// at two bearings can end there with the view moved: drop it if offset.
+  		if (this._moved()) {
+  			this._lastCenter = null;
+  		}
 
   		this.fire('rotate').fire('move').fire('moveend');
   	},
@@ -4416,10 +4432,8 @@
   		if (this._rotate) {
   			this._rotatePane = this.createPane('rotatePane', this._mapPane);
 
-  			var halfSize = this.getSize().divideBy(2);
-  			this._pivot = this._getMapPanePos().clone().multiplyBy(-1).add(halfSize);
-
-  			setPositionAndRotation(this._rotatePane, new Point(0, 0), this._bearing, this._pivot);
+  			// No offset, as `_getRotatePanePos` assumes.
+  			setPositionAndRotation(this._rotatePane, new Point(0, 0), this._bearing, new Point(0, 0));
   		}
 
   		// @pane tilePane: HTMLElement = 200
@@ -4782,13 +4796,20 @@
   		var pixelOrigin = center && zoom !== undefined ?
   			this._getNewPixelOrigin(center, zoom) :
   			this.getPixelOrigin();
+
+  		if (this._rotate) {
+  			// Centre a map-sized box on the middle of the view. The map pane's
+  			// offset alone misses the rotate pane's offset and rotation.
+  			return pixelOrigin.add(this._getCenterLayerPoint())._subtract(this.getSize()._divideBy(2));
+  		}
   		return pixelOrigin.subtract(this._getMapPanePos());
   	},
 
   	_getNewPixelOrigin: function (center, zoom) {
   		var viewHalf = this.getSize()._divideBy(2);
 
-  		if (this._rotate && this._bearing) {
+  		// Gated on `_rotate` alone, see `containerPointToLayerPoint`.
+  		if (this._rotate) {
   			return this.project(center, zoom)
   				.rotate(this._bearing)
   				._subtract(viewHalf)
