@@ -1,37 +1,60 @@
 # Rotate Leaflet Map
 
-> **Originally published as [`leaflet-rotate-map`](https://www.npmjs.com/package/leaflet-rotate-map).**
-> That unscoped package covers versions up to `0.3.1`. From `0.3.2` onwards the
-> package is published under the `@ronikar` scope as `@ronikar/leaflet-rotate-map`.
-> Same project, same repository — only the npm package name changed.
+Leaflet 1.9.4 with map rotation. The same code is also published as [`leaflet-rotate-map`](https://www.npmjs.com/package/leaflet-rotate-map).
 
-Enable to rotate Leaflet maps. The code is based on a merger between lastest official leaflet version and leaflet `rotate` branch.
-In addition, there are some improvements like:
+## Install
 
-* Fix popup
-* Add getCircumscribedBounds
-* Fix Draggable
-* Fix `map.setView`
-* Fix `_onDragStart` when map has `maxBounds` and map is rotated
+```sh
+npm install @ronikar/leaflet-rotate-map
+```
 
-## Demo
-Look at `index.html` file in `examples` folder
+```js
+import L from '@ronikar/leaflet-rotate-map';
+import '@ronikar/leaflet-rotate-map/leaflet.css';
+```
+
+Or from a CDN:
+
+```html
+<link rel="stylesheet" href="https://unpkg.com/@ronikar/leaflet-rotate-map@0.4/leaflet.css">
+<script src="https://unpkg.com/@ronikar/leaflet-rotate-map@0.4/leaflet.js"></script>
+```
 
 ## Usage
 
-### Setup
+```js
+const map = L.map('map', { rotate: true }).setView([51.505, -0.09], 13); // rotate: true is required
 
-* Add script to html. You can use `leaflet-src.js` in `./dist` folder. 
-```html
-<script src="leaflet-src.js"></script>
+map.setBearing(45);           // rotate the map 45° clockwise
+map.getBearing();             // 45
+map.getCircumscribedBounds(); // bounds that cover the whole rotated view
 ```
 
-* You can also use `npm install @ronikar/leaflet-rotate-map` or `yarn add @ronikar/leaflet-rotate-map`.
+TypeScript types are included. If your code only imports `leaflet` (e.g. react-leaflet), add `import '@ronikar/leaflet-rotate-map';` once. A demo is in the `examples` folder.
 
-### L.map(id, options)
+## With a bundler
 
-To instantiate a `L.Map` with rotation, add `rotate` option
+**Marker icons.** As with Leaflet, bundlers break the default icon path. Set the icon URLs yourself:
 
 ```js
-const map = L.map('map', { rotate: true });
+import iconUrl from '@ronikar/leaflet-rotate-map/images/marker-icon.png';
+import iconRetinaUrl from '@ronikar/leaflet-rotate-map/images/marker-icon-2x.png';
+import shadowUrl from '@ronikar/leaflet-rotate-map/images/marker-shadow.png';
+
+L.Icon.Default.imagePath = '';
+L.Icon.Default.mergeOptions({ iconUrl, iconRetinaUrl, shadowUrl });
+```
+
+**Leaflet plugins** (and react-leaflet). Plugins import `leaflet`, which adds a second copy of Leaflet. Point `leaflet` at this package in the bundler config (not in tsconfig `paths`):
+
+```js
+// vite.config.js
+export default {
+  resolve: { alias: [{ find: /^leaflet$/, replacement: '@ronikar/leaflet-rotate-map' }] },
+};
+
+// webpack.config.js
+module.exports = {
+  resolve: { alias: { leaflet$: '@ronikar/leaflet-rotate-map' } },
+};
 ```

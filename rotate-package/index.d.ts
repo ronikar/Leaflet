@@ -1,9 +1,11 @@
+import { MapOptions } from 'leaflet';
+
 export as namespace L;
 
 export * from 'leaflet';
 
-declare module '@ronikar/leaflet-rotate-map' {
-    interface RotatingMapOptions extends MapOptions {
+declare module 'leaflet' {
+    interface MapOptions {
         rotate?: boolean;
     }
 
@@ -17,6 +19,12 @@ declare module '@ronikar/leaflet-rotate-map' {
         rotate(theta: number): Point;
         rotateFrom(theta: number, pivot: Point): Point;
     }
+}
 
-    function map(element: string | HTMLElement, options?: RotatingMapOptions): Map;
+export interface RotatingMapOptions extends MapOptions {}
+
+declare global {
+    namespace L {
+        type RotatingMapOptions = MapOptions;
+    }
 }
