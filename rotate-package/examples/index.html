@@ -78,10 +78,7 @@
 <body>
 
 
-	<div id="map" style="height: 500px;>
-		<div class="crosshair c1"></div>
-<!-- 		<div class="crosshair c2"></div> -->
-	</div>
+	<div id="map" style="height: 500px;"></div>
 
 	<div>
 		<button onclick="map.setBearing(0);" > 0</button>
@@ -135,8 +132,8 @@
 			trd = [63.41, 10.41];
 
 
-		var osmUrl = 'http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-			osmAttrib = '&copy; <a href="http://openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+		var osmUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+			osmAttrib = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 			osm = L.tileLayer(osmUrl, {maxZoom: 18, attribution: osmAttrib});
 
 

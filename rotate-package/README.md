@@ -24,13 +24,18 @@ Or from a CDN:
 
 ```js
 const map = L.map('map', { rotate: true }).setView([51.505, -0.09], 13); // rotate: true is required
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
 
 map.setBearing(45);           // rotate the map 45° clockwise
 map.getBearing();             // 45
 map.getCircumscribedBounds(); // bounds that cover the whole rotated view
 ```
 
-TypeScript types are included. If your code only imports `leaflet` (e.g. react-leaflet), add `import '@ronikar/leaflet-rotate-map';` once. A demo is in the `examples` folder.
+Try the [demo](https://unpkg.com/@ronikar/leaflet-rotate-map@0.4/examples/index.html).
+
+TypeScript types are included. If your code only imports `leaflet` (e.g. react-leaflet), add `import '@ronikar/leaflet-rotate-map';` once for the types, and set the bundler alias below so it runs.
 
 ## With a bundler
 
